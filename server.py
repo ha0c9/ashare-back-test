@@ -17,10 +17,10 @@ from flask import Flask, Response, jsonify, request, send_from_directory
 
 import data_fetcher as fetcher
 from backtest_engine import BacktestEngine
-from config import STRATEGY_CONFIG, CACHE_DIR, SIGNAL_CACHE_VERSION
+from config import STRATEGY_CONFIG, STRATEGY_DEFAULTS, CACHE_DIR, SIGNAL_CACHE_VERSION
 from indicators import compute_all_indicators
 from report import to_json_safe
-from strategy import CustomStrategy
+from strategies import STRATEGY_REGISTRY
 
 app = Flask(__name__, static_folder="static")
 
@@ -32,18 +32,22 @@ _progress_queue: queue.Queue = queue.Queue()
 _last_result: dict = None   # 最近一次回测原始结果
 _last_cfg: dict = None      # 最近一次回测参数
 
-# 信号缓存目录
-_SIGNAL_CACHE_DIR = os.path.join(CACHE_DIR, "signals")
+# 信号缓存目录（按策略隔离：signals/<strategy_id>/）
+_SIGNAL_CACHE_BASE = os.path.join(CACHE_DIR, "signals")
 
 
-def _signal_cache_key(code: str, cfg: dict) -> str:
-    """缓存键：只含影响信号形态的策略参数，不含日期区间。版本号变更时旧缓存自动失效"""
-    parts = f"v{SIGNAL_CACHE_VERSION}|{code}|{cfg.get('swing')}|{cfg.get('swing_window')}"
+def _signal_cache_dir(strategy_id: str) -> str:
+    return os.path.join(_SIGNAL_CACHE_BASE, strategy_id)
+
+
+def _signal_cache_key(code: str, cfg: dict, strategy_cls) -> str:
+    """缓存键：版本号 + 代码 + 策略专属参数。版本号或参数变更时旧缓存自动失效"""
+    parts = f"v{SIGNAL_CACHE_VERSION}|{code}|{strategy_cls.signal_cache_parts(cfg)}"
     return hashlib.md5(parts.encode()).hexdigest()
 
 
-def _load_signal_cache(key: str):
-    path = os.path.join(_SIGNAL_CACHE_DIR, f"{key}.pkl")
+def _load_signal_cache(key: str, strategy_id: str):
+    path = os.path.join(_signal_cache_dir(strategy_id), f"{key}.pkl")
     if os.path.exists(path):
         try:
             with open(path, "rb") as f:
@@ -53,9 +57,10 @@ def _load_signal_cache(key: str):
     return None
 
 
-def _save_signal_cache(key: str, data):
-    os.makedirs(_SIGNAL_CACHE_DIR, exist_ok=True)
-    path = os.path.join(_SIGNAL_CACHE_DIR, f"{key}.pkl")
+def _save_signal_cache(key: str, data, strategy_id: str):
+    cache_dir = _signal_cache_dir(strategy_id)
+    os.makedirs(cache_dir, exist_ok=True)
+    path = os.path.join(cache_dir, f"{key}.pkl")
     try:
         with open(path, "wb") as f:
             pickle.dump(data, f)
@@ -128,7 +133,10 @@ def start_backtest():
         _stop_flag = False
 
     params = request.get_json(force=True)
-    thread = threading.Thread(target=_run_backtest, args=(params,), daemon=True)
+    strategy_id = params.get("strategy_id", "s1")
+    if strategy_id not in STRATEGY_REGISTRY:
+        return jsonify({"error": f"未知策略: {strategy_id}"}), 400
+    thread = threading.Thread(target=_run_backtest, args=(params, strategy_id), daemon=True)
     thread.start()
     return jsonify({"status": "started"})
 
@@ -155,11 +163,11 @@ def _push(msg: dict):
     _progress_queue.put(msg)
 
 
-def _run_backtest(params: dict):
+def _run_backtest(params: dict, strategy_id: str = "s1"):
     global _backtest_running, _stop_flag
 
     try:
-        cfg = _build_config(params)
+        cfg = _build_config(params, strategy_id)
         start = params.get("start", "2023-01-01")
         end = params.get("end", "2024-01-01")
         capital = float(params.get("capital", 100000))
@@ -190,7 +198,8 @@ def _run_backtest(params: dict):
                 _push({"type": "log", "msg": f"共 {len(stock_codes)} 只 A 股（已排除北交所）"})
 
             total = len(stock_codes)
-            strategy = CustomStrategy(cfg)
+            strategy_cls = STRATEGY_REGISTRY[strategy_id]
+            strategy = strategy_cls(cfg)
             stock_signals = {}
             code_names = {}  # code -> name
 
@@ -213,8 +222,8 @@ def _run_backtest(params: dict):
                            "msg": f"[{i}/{total}] 处理 {label}"})
 
                 # 信号缓存：key 不含日期，存覆盖 [fetch_start, today] 的信号
-                sig_key = _signal_cache_key(code, cfg)
-                cached = _load_signal_cache(sig_key)
+                sig_key = _signal_cache_key(code, cfg, strategy_cls)
+                cached = _load_signal_cache(sig_key, strategy_id)
 
                 # 计算本次需要的 fetch_start：start 往前推 swing_window*2 个自然日作为预热
                 buf_days = cfg.get("swing_window", 10) * 2
@@ -244,7 +253,7 @@ def _run_backtest(params: dict):
                             df_full["ref_high"] = ref_highs
                             df_full["ref_high_date"] = ref_high_dates
                             cached["df"] = df_full
-                            _save_signal_cache(sig_key, cached)
+                            _save_signal_cache(sig_key, cached, strategy_id)
 
                         cache_start = df_full["date"].min()
                         cache_end = df_full["date"].max()
@@ -291,7 +300,7 @@ def _run_backtest(params: dict):
                 if df_full.empty or len(df_full) < cfg.get("swing_window", 10):
                     skip_no_data += 1
                     _push({"type": "log", "msg": f"  [跳过] {code} 数据不足：{len(df_full)} 行"})
-                    _save_signal_cache(sig_key, {"result": "skip_no_data"})
+                    _save_signal_cache(sig_key, {"result": "skip_no_data"}, strategy_id)
                     continue
 
                 basic = fetcher.fetch_stock_basic(code)
@@ -334,7 +343,7 @@ def _run_backtest(params: dict):
                 if not cap_ok:
                     skip_cap += 1
                     _push({"type": "log", "msg": f"  [跳过] {code} 市值不符：{last_cap/1e8:.1f}亿，要求{cap_min/1e8:.0f}~{'不限' if cap_max==0 else f'{cap_max/1e8:.0f}亿'}"})
-                    _save_signal_cache(sig_key, {"result": "skip_cap", "name": name})
+                    _save_signal_cache(sig_key, {"result": "skip_cap", "name": name}, strategy_id)
                     continue
 
                 df_full = strategy.generate_signals(df_full)
@@ -345,7 +354,7 @@ def _run_backtest(params: dict):
                 sig_df_full = df_full[[c for c in sig_cols if c in df_full.columns]].copy()
                 if sig_df_full["signal"].sum() > 0:
                     _save_signal_cache(sig_key, {"result": "signal", "name": name,
-                                                  "ipo_date": ipo_str, "df": sig_df_full})
+                                                  "ipo_date": ipo_str, "df": sig_df_full}, strategy_id)
                     slice_start = max(pd.Timestamp(start), ipo_buy_start) if ipo_buy_start else pd.Timestamp(start)
                     df_slice = sig_df_full[
                         (sig_df_full["date"] >= slice_start) &
@@ -355,7 +364,7 @@ def _run_backtest(params: dict):
                         stock_signals[code] = df_slice
                 else:
                     skip_no_signal += 1
-                    _save_signal_cache(sig_key, {"result": "skip_no_signal", "name": name})
+                    _save_signal_cache(sig_key, {"result": "skip_no_signal", "name": name}, strategy_id)
 
             signal_count = len(stock_signals)
             if cache_hits:
@@ -422,8 +431,10 @@ def _run_backtest(params: dict):
             _backtest_running = False
 
 
-def _build_config(params: dict) -> dict:
+def _build_config(params: dict, strategy_id: str = "s1") -> dict:
     cfg = dict(STRATEGY_CONFIG)
+    # 合并该策略的专属默认参数
+    cfg.update(STRATEGY_DEFAULTS.get(strategy_id, {}))
     mapping = {
         "swing": ("swing", float),
         "swing_window": ("swing_window", int),

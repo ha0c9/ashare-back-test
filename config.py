@@ -3,10 +3,6 @@
 """
 
 STRATEGY_CONFIG = {
-    # 买入触发：时间段内从最高价下跌百分比
-    "swing": 0.30,           # 默认 30%
-    "swing_window": 10,      # 时间段（交易日），默认 10
-
     # 市值过滤（单位：元）
     "market_cap_min": 200e8, # 默认 200 亿
     "market_cap_max": 0,     # 0 = 不限上限
@@ -38,6 +34,14 @@ STRATEGY_CONFIG = {
 
 # 信号缓存版本号：信号计算逻辑变更时递增，旧缓存自动失效
 SIGNAL_CACHE_VERSION = 2
+
+# 各策略专属默认参数（会在 _build_config 中合并到 STRATEGY_CONFIG 之上）
+STRATEGY_DEFAULTS = {
+    "s1": {
+        "swing": 0.30,       # 回调幅度
+        "swing_window": 10,  # 回调窗口（交易日）
+    },
+}
 
 # 数据缓存目录
 CACHE_DIR = "data/cache"

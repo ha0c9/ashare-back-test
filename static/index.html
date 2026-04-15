@@ -154,7 +154,7 @@ tbody tr:hover td{background:var(--s2)}
 <div class="hdr">
   <div class="logo">A<em>share</em>BT</div>
   <nav class="nav">
-    <div class="ntab active" data-page="bt">回测</div>
+    <div class="ntab active" data-page="s1">策略1</div>
     <div class="ntab" data-page="qr">数据查询</div>
   </nav>
   <div class="api-counter">
@@ -165,7 +165,7 @@ tbody tr:hover td{background:var(--s2)}
 </div>
 
 <!-- ===== BACKTEST PAGE ===== -->
-<div class="page active" id="pg-bt">
+<div class="page active" id="pg-s1">
   <div class="sb" id="sb-bt">
   <div class="sb-toggle" onclick="toggleSb('sb-bt')" title="收起/展开参数面板">◀</div>
     <div class="sb-sec">
@@ -232,6 +232,9 @@ tbody tr:hover td{background:var(--s2)}
   </div>
 
   <div class="main">
+    <div style="font-size:11px;color:var(--t2);font-family:var(--sans);padding:6px 10px;background:var(--s2);border:1px solid var(--s3);border-radius:4px;line-height:1.6">
+      利用短期内回调一定比例买入，通过筛选市值和参数化的止盈止损进行卖出
+    </div>
     <div class="panel">
       <div class="panel-title">运行状态</div>
       <div class="prog-wrap">
@@ -351,17 +354,17 @@ document.querySelectorAll('.ntab').forEach(function(tab) {
 // ── File upload ──
 var uploadedCodes = [];
 
-var PARAM_FIELDS = ['start','end','capital','swing','swing_window',
+var PARAM_FIELDS_S1 = ['start','end','capital','swing','swing_window',
   'market_cap_min','market_cap_max','take_profit','stop_loss',
   'max_hold_days','extend_hold_days','position_pct_1_3','position_pct_4','position_pct_5','position_pct_6p','ipo_days','cap_sort_order','cooldown_days','codes_text'];
 
 // 恢复上次参数
 (function restoreParams() {
-  var saved = localStorage.getItem('bt_params');
+  var saved = localStorage.getItem('bt_params_s1');
   if (!saved) return;
   try {
     var p = JSON.parse(saved);
-    PARAM_FIELDS.forEach(function(id) {
+    PARAM_FIELDS_S1.forEach(function(id) {
       if (p[id] != null) {
         var el = document.getElementById(id);
         if (el) el.value = p[id];
@@ -372,11 +375,11 @@ var PARAM_FIELDS = ['start','end','capital','swing','swing_window',
 
 function saveParams() {
   var p = {};
-  PARAM_FIELDS.forEach(function(id) {
+  PARAM_FIELDS_S1.forEach(function(id) {
     var el = document.getElementById(id);
     if (el) p[id] = el.value;
   });
-  localStorage.setItem('bt_params', JSON.stringify(p));
+  localStorage.setItem('bt_params_s1', JSON.stringify(p));
 }
 
 document.getElementById('codes_file').addEventListener('change', function() {
@@ -464,7 +467,8 @@ function getParams() {
     cooldown_loss_only: document.getElementById('cooldown_loss_only').checked,
     sim_mode: document.getElementById('sim_mode').checked,
     sim_amount: parseFloat(document.getElementById('sim_amount').value) || 1000000,
-    codes: codes
+    codes: codes,
+    strategy_id: 's1'
   };
 }
 
