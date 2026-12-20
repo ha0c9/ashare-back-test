@@ -1,0 +1,8 @@
+Third-party material in this repository
+=====================================
+
+The MITNC-1.0 license in LICENSE covers the original back-test code.
+
+The files under test/ are the ONNX port of
+sentence-transformers/all-MiniLM-L6-v2 (see test/README.md). They keep
+that model's upstream license and are not relicensed as MITNC-1.0.

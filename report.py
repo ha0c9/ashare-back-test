@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+# Copyright (c) 2026 haoc
+
 """
 回测结果整理：序列化为可 JSON 传输的格式，以及文本报告生成
 """

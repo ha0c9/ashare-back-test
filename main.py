@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+# Copyright (c) 2026 haoc
+
 """
 入口：命令行参数解析 + 完整回测流程
 用法：python main.py --start 2022-01-01 --end 2024-01-01 --capital 100000
