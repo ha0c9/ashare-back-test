@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+# Copyright (c) 2026 haoc
+
 """
 回测引擎：精确价格成交（高低价区间判断）+ 复利模式
 """

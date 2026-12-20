@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+# Copyright (c) 2026 haoc
+
 from .strategy1 import Strategy1
 
 # 策略注册表：strategy_id -> 策略类

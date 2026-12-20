@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+# Copyright (c) 2026 haoc
+
 """
 策略1：短期回调买入
 买入条件（AND 逻辑）：

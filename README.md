@@ -450,3 +450,7 @@ STRATEGY_DEFAULTS = {
    - 在导航栏加 `<div class="ntab" data-page="s2">策略2</div>`
    - 复制策略1的页面结构，改 ID 为 `pg-s2`，调整参数面板
    - 在 `getParams()` 中对应页面返回 `strategy_id: 's2'`
+
+## 许可证
+
+本仓库的回测代码以 [MITNC-1.0](LICENSE) 许可，SPDX 标识为 `LicenseRef-MITNC-1.0`。`test/` 里的 all-MiniLM-L6-v2 ONNX 模型仍按上游许可证使用，见 [NOTICE](NOTICE)。

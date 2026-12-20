@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+# Copyright (c) 2026 haoc
+
 """
 指标计算：市值、最高点回落（收盘价）、盘中高低振幅
 """
